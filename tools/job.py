@@ -6,6 +6,7 @@
   job.py kaggle wait    <minutes> [slug]    poll until a NEW run terminates (0 ok/1 err/2 timeout)
   job.py kaggle fetch   <jobdir>             download kernel output -> jobdir/result/raw/
   job.py actions dispatch <workflow> <sha> <jobname> <shards> <maxparallel>
+                            workflow stem (heavy) or filename (.yml or .yaml)
   job.py actions watch   [run_id]             list recent heavy runs (one shot)
   job.py actions fetch   <run_id> <jobdir>    download artifacts -> jobdir/result/ runs
 
@@ -307,7 +308,8 @@ def kaggle_fetch(jobdir, slug=None):
 def actions_dispatch(workflow, sha, jobname, shards, maxparallel):
     data = {"ref": "main", "inputs": {"sha": sha, "job": jobname,
                                        "shards": str(shards), "max-parallel": str(maxparallel)}}
-    gh_api("/repos/limitlessprojects/Go-Hybrid/actions/workflows/{}.yml/dispatches".format(workflow), data, method="POST")
+    filename = workflow if workflow.endswith((".yml", ".yaml")) else workflow + ".yml"
+    gh_api("/repos/limitlessprojects/Go-Hybrid/actions/workflows/{}/dispatches".format(filename), data, method="POST")
     print("dispatched {} sha={} job={} shards={} max-parallel={}".format(workflow, sha[:10], jobname, shards, maxparallel))
 
 

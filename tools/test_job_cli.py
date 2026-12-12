@@ -30,6 +30,27 @@ class ActionsDispatchArgumentTests(unittest.TestCase):
             timeout=5,
         )
 
+    def assert_dispatch_target(self, workflow, filename):
+        argv = ["job.py", "actions", "dispatch", workflow, "0123456", "demo", "3", "2"]
+        with patch.object(sys, "argv", argv), patch.object(JOB, "gh_api") as api, \
+                patch.object(sys, "stdout", io.StringIO()):
+            JOB.main()
+        api.assert_called_once_with(
+            f"/repos/limitlessprojects/Go-Hybrid/actions/workflows/{filename}/dispatches",
+            {"ref": "main", "inputs": {"sha": "0123456", "job": "demo",
+                                        "shards": "3", "max-parallel": "2"}},
+            method="POST",
+        )
+
+    def test_dispatch_accepts_workflow_stem_used_by_make(self):
+        self.assert_dispatch_target("heavy", "heavy.yml")
+
+    def test_dispatch_preserves_existing_workflow_filename(self):
+        self.assert_dispatch_target("heavy.yml", "heavy.yml")
+
+    def test_dispatch_preserves_yaml_extension(self):
+        self.assert_dispatch_target("other.yaml", "other.yaml")
+
     def test_missing_parallelism_reports_usage_not_traceback(self):
         result = self.call_dispatch("dummy.yml", "0123456", "demo", "3")
         self.assertEqual(result.returncode, 2)
