@@ -5,7 +5,7 @@
 - Contributor (2026-11-06): triage board updates validate the configured issue or one trusted discovery result; 12 offline regressions pass. Baseline overwrote a marker-quoting issue. No live writes or compiler tests; CI/review pending. See PLAN.md.
 
 - Contributor (2026-11-05): default Actions watch selects the heavy workflow before pagination; three focused regressions pass (two failed before). The full Linux job suite passes 95/95 with no skips; earlier Windows environment limitations remain recorded in PLAN.md. Hosted CI/review pending.
-
+- Contributor (2026-12-13). `hyb generate` and `--check` reject source names starting with `.` or `_` before any write, with a rename hint. All 35 generate tests, the workspace, corpus, differential loop and go.mod sample pass locally. Hosted CI and review are pending.
 - Contributor (2026-11-01): PR #2400 integrated with main `7e770ea`; pinned Linux workspace 2097/2097, corpus 130/130, differential 42/42 + 88/88 and all 12 local stages pass. Tested code/lockfile unchanged by final documentation. Hosted CI for the refreshed head, review and any award remain pending. See PLAN.md.
 - Contributor (2026-11-06): claims-link checker now resolves angle-delimited Markdown evidence paths (including spaces) and checks `.hy` verdicts; 11 focused tests and repository guards pass. Hosted CI, review, and any bounty award remain pending. See PLAN.md.
 
