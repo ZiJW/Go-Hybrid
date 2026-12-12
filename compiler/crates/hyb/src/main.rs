@@ -1735,17 +1735,33 @@ fn build_with_bridge(
 }
 
 fn newest_mtime(dir: &std::path::Path) -> Option<std::time::SystemTime> {
+    // Only <crate>/target is the default build directory. A Rust module
+    // like src/target/mod.rs is real input and must invalidate the library.
+    let local_target = dir.join("target");
+    let src = dir.join("src");
+    let custom_target =
+        std::env::var_os("CARGO_TARGET_DIR").and_then(|path| std::fs::canonicalize(path).ok());
+
     let mut newest = None;
-    let stack = vec![dir.to_path_buf()];
-    let mut todo = stack;
+    let mut todo = vec![dir.to_path_buf()];
+    let mut visited = std::collections::HashSet::new();
     while let Some(d) = todo.pop() {
+        // Resolve caller-relative paths and symlinks before comparing. Never
+        // prune the crate itself or a directory in its Rust source tree, even
+        // if Cargo is configured to write into that same directory.
+        let resolved = d.canonicalize().ok()?;
+        if d != dir && !d.starts_with(&src) && custom_target.as_ref() == Some(&resolved) {
+            continue;
+        }
+        if !visited.insert(resolved) {
+            continue;
+        }
         for entry in std::fs::read_dir(&d).ok()? {
             let p = entry.ok()?.path();
             if p.is_dir() {
-                if p.file_name().map(|n| n == "target").unwrap_or(false) {
-                    continue; // build output, not source
+                if p != local_target {
+                    todo.push(p);
                 }
-                todo.push(p);
             } else {
                 if let Ok(m) = p.metadata().and_then(|m| m.modified()) {
                     if newest.map(|n| m > n).unwrap_or(true) {

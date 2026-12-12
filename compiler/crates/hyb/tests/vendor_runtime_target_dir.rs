@@ -139,3 +139,87 @@ fn unset_target_dir_keeps_the_crate_local_default() {
     runtime.check(None, &runtime.crate_dir().join("target"));
     assert!(!runtime.caller().join("target").exists());
 }
+
+// Make the ordering explicit even on filesystems with coarse timestamps.
+fn write_after_library(path: &Path, contents: &str, target: &Path) {
+    let built = fs::metadata(target.join("release/libhyrt.a"))
+        .unwrap()
+        .modified()
+        .unwrap();
+    fs::write(path, contents).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(built + std::time::Duration::from_secs(60))
+        .unwrap();
+}
+
+fn check_source_edit(runtime: &Runtime, target: Option<&Path>) {
+    let src = runtime.crate_dir().join("src");
+    let module = src.join("target/mod.rs");
+    fs::create_dir_all(module.parent().unwrap()).unwrap();
+    fs::write(src.join("lib.rs"), "mod target;\n").unwrap();
+    fs::write(&module, "pub const VALUE: i32 = 42;\n").unwrap();
+    runtime.vendor(target);
+
+    let default = runtime.crate_dir().join("target");
+    write_after_library(
+        &module,
+        "pub const VALUE: i32 = 43;\n",
+        target.unwrap_or(&default),
+    );
+    // If the CLI reuses the previous archive, vendor() will see the old bytes.
+    let object = runtime.root.join("object");
+    let mut updated = fs::read(&object).unwrap();
+    updated.push(43);
+    fs::write(object, updated).unwrap();
+    runtime.vendor(target);
+    assert_eq!(
+        fs::read_to_string(runtime.root.join("trace"))
+            .unwrap()
+            .lines()
+            .count(),
+        2,
+    );
+}
+
+#[test]
+fn rust_module_named_target_invalidates_the_runtime() {
+    check_source_edit(&Runtime::new("module target"), None);
+}
+
+#[test]
+fn cargo_target_overlapping_source_does_not_hide_edits() {
+    for path in ["src", "src/target", ".", ".."] {
+        let runtime = Runtime::new("overlapping source");
+        check_source_edit(&runtime, Some(&runtime.crate_dir().join(path)));
+    }
+}
+
+fn check_cache_metadata(runtime: &Runtime, target: &Path, actual: &Path) {
+    runtime.vendor(Some(target));
+    let trace = fs::read_to_string(runtime.root.join("trace")).unwrap();
+    write_after_library(&actual.join(".rustc_info.json"), "{}", actual);
+    runtime.vendor(Some(target));
+    assert_eq!(
+        fs::read_to_string(runtime.root.join("trace")).unwrap(),
+        trace
+    );
+}
+
+#[test]
+fn custom_target_metadata_is_not_source() {
+    let runtime = Runtime::new("nested cache");
+    let cache = runtime.crate_dir().join("custom cache");
+    check_cache_metadata(&runtime, &cache, &cache);
+}
+
+#[test]
+fn parent_relative_cache_symlink_resolves_to_the_build_directory() {
+    let runtime = Runtime::new("cache symlink");
+    let cache = runtime.crate_dir().join("custom cache");
+    fs::create_dir_all(&cache).unwrap();
+    std::os::unix::fs::symlink(&cache, runtime.root.join("cache link")).unwrap();
+    check_cache_metadata(&runtime, Path::new("../cache link"), &cache);
+}
