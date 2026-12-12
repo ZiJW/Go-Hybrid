@@ -190,6 +190,10 @@ pitch is literal. CI staleness gate: `hyb generate --check .` fails when a
 `.hy` changed without regenerating, so untranspiled code can never silently
 skip the checker.
 
+Use a filename like `calc.hy` instead of `_calc.hy` or `.calc.hy`. Go ignores
+files whose names start with `_` or `.`, so `generate` and `generate --check`
+reject those source names before writing any files.
+
 Directory discovery recurses through real subdirectories, skipping child directory
 symlinks (including links back to the project). A directory symlink explicitly
 passed as a root and symlinks to individual `.hy` files remain supported.

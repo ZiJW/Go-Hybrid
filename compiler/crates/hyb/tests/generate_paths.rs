@@ -262,6 +262,70 @@ fn assert_invalid_without_writes(m: &SampleModule, args: &[&str], message: &str,
 }
 
 #[test]
+fn generate_rejects_basenames_go_will_ignore() {
+    let m = SampleModule::new("ignored-basenames");
+    for name in ["_calc.hy", ".calc.hy"] {
+        fs::copy(m.root.join("calc.hy"), m.root.join(name)).unwrap();
+        let (code, out, err) = m.hyb(&["generate", name]);
+        assert_eq!(code, 2, "{} {}", out, err);
+        assert!(
+            err.contains(name) && err.contains("Go ignores") && err.contains("rename"),
+            "{}",
+            err
+        );
+        assert!(!m.root.join(format!("{}.go", name)).exists());
+    }
+}
+
+#[test]
+fn check_rejects_even_byte_fresh_go_ignored_outputs() {
+    let m = SampleModule::new("ignored-fresh");
+    let (code, out, err) = m.hyb(&["generate", "calc.hy"]);
+    assert_eq!(code, 0, "{} {}", out, err);
+    let generated = fs::read_to_string(m.root.join("calc.hy.go")).unwrap();
+    for name in ["_calc.hy", ".calc.hy"] {
+        // Reproduce the exact checked-in sidecar made by an older generator.
+        fs::copy(m.root.join("calc.hy"), m.root.join(name)).unwrap();
+        let output = m.root.join(format!("{}.go", name));
+        let before = generated.replacen("calc.hy", name, 1);
+        fs::write(&output, &before).unwrap();
+        let (code, out, err) = m.hyb(&["generate", "--check", name]);
+        assert_eq!(code, 2, "{} {}", out, err);
+        assert!(err.contains(name) && err.contains("Go ignores"), "{}", err);
+        assert!(out.is_empty(), "{}", out);
+        assert_eq!(fs::read_to_string(output).unwrap(), before);
+    }
+}
+
+#[test]
+fn recursive_generate_checks_ignored_basenames_before_any_writes() {
+    let m = SampleModule::new("ignored-nested");
+    let nested = m.root.join("z");
+    fs::create_dir(&nested).unwrap();
+    fs::write(nested.join("app.go"), "package nested\n").unwrap();
+    fs::copy(m.root.join("calc.hy"), nested.join("_later.hy")).unwrap();
+    // calc.hy sorts first. Neither a missing nor a stale output may be touched.
+    for existing in [false, true] {
+        assert_invalid_without_writes(&m, &["generate", "."], "_later.hy", existing);
+        assert!(!nested.join("_later.hy.go").exists());
+    }
+}
+
+#[test]
+fn generate_checks_only_the_first_character_of_the_basename() {
+    let m = SampleModule::new("visible-basename");
+    let dir = m.root.join("_pkg");
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("app.go"), "package nested\n").unwrap();
+    fs::copy(m.root.join("calc.hy"), dir.join("pkg.calc_v1.hy")).unwrap();
+    let (code, out, err) = m.hyb(&["generate", "_pkg"]);
+    assert_eq!(code, 0, "{} {}", out, err);
+    assert!(dir.join("pkg.calc_v1.hy.go").exists());
+    let (code, out, err) = m.hyb(&["generate", "--check", "_pkg/pkg.calc_v1.hy"]);
+    assert_eq!(code, 0, "{} {}", out, err);
+}
+
+#[test]
 fn unknown_options_fail_before_any_generated_file_is_written() {
     for (i, option) in ["--chekc", "--check=true", "--unknown", "-x"]
         .iter()

@@ -375,6 +375,20 @@ fn cmd_generate(args: &[String]) -> ExitCode {
     }
     hy_files.sort();
 
+    // Appending .go preserves the leading character. Go omits such files
+    // from the package even when their contents are byte-for-byte fresh.
+    // Check the whole selection before writing any other sidecars.
+    for hy in &hy_files {
+        let name = hy.file_name().unwrap_or_default().to_string_lossy();
+        if name.starts_with(['.', '_']) {
+            eprintln!(
+                "error: {}: Go ignores {}.go because its name starts with '.' or '_'. Please rename the .hy file.",
+                hy.display(), name
+            );
+            return ExitCode::from(2);
+        }
+    }
+
     let mut drifted: Vec<String> = Vec::new();
     let mut written: usize = 0;
     let mut tools = GenTools::default();
