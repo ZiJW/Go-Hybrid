@@ -197,6 +197,14 @@ fn cargo_target_overlapping_source_does_not_hide_edits() {
     }
 }
 
+#[test]
+fn a_source_alias_cannot_hide_changes_in_a_module_used_as_output() {
+    let runtime = Runtime::new("aliased source");
+    let alias = runtime.crate_dir().join("src-alias");
+    std::os::unix::fs::symlink(runtime.crate_dir().join("src"), &alias).unwrap();
+    check_source_edit(&runtime, Some(&alias.join("target")));
+}
+
 fn check_cache_metadata(runtime: &Runtime, target: &Path, actual: &Path) {
     runtime.vendor(Some(target));
     let trace = fs::read_to_string(runtime.root.join("trace")).unwrap();

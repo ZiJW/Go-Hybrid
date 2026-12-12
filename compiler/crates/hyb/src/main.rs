@@ -1739,6 +1739,7 @@ fn newest_mtime(dir: &std::path::Path) -> Option<std::time::SystemTime> {
     // like src/target/mod.rs is real input and must invalidate the library.
     let local_target = dir.join("target");
     let src = dir.join("src");
+    let resolved_src = src.canonicalize().ok();
     let custom_target =
         std::env::var_os("CARGO_TARGET_DIR").and_then(|path| std::fs::canonicalize(path).ok());
 
@@ -1746,11 +1747,14 @@ fn newest_mtime(dir: &std::path::Path) -> Option<std::time::SystemTime> {
     let mut todo = vec![dir.to_path_buf()];
     let mut visited = std::collections::HashSet::new();
     while let Some(d) = todo.pop() {
-        // Resolve caller-relative paths and symlinks before comparing. Never
-        // prune the crate itself or a directory in its Rust source tree, even
-        // if Cargo is configured to write into that same directory.
+        // An alias of src can be visited before src itself. Protect both the
+        // source path and its resolved tree if the output overlaps them.
         let resolved = d.canonicalize().ok()?;
-        if d != dir && !d.starts_with(&src) && custom_target.as_ref() == Some(&resolved) {
+        let in_src = d.starts_with(&src)
+            || resolved_src
+                .as_ref()
+                .is_some_and(|root| resolved.starts_with(root));
+        if d != dir && !in_src && custom_target.as_ref() == Some(&resolved) {
             continue;
         }
         if !visited.insert(resolved) {
